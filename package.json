@@ -1,0 +1,16 @@
+{
+  "name": "atmo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4729",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4729"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.6"
+  }
+}
