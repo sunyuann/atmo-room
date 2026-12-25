@@ -26,3 +26,4 @@ dist-ssr
 # Blender backups and caches
 *.blend1
 __pycache__/
+.vercel

@@ -83,7 +83,7 @@ document.querySelector('#show-welcome')!.addEventListener('click', () => {
   welcome.open()
 })
 
-if (welcome.firstRun) window.setTimeout(() => !panelOpen && welcome.open(), 1600)
+window.setTimeout(() => welcome.firstRun && !panelOpen && welcome.open(), 1600)
 
 document.querySelector('#motion')!.addEventListener('input', (e) => {
   settings.motion = Number((e.target as HTMLInputElement).value)
@@ -597,6 +597,15 @@ let lastSheet = false
 
 let place = { latitude: settings.latitude, longitude: settings.longitude }
 
+const DEV_WEATHER: Record<string, Partial<WeatherSnapshot>> = {
+  clear: { weatherCode: 0, cloudCover: 6, precipitation: 0, windSpeed: 8, label: 'Clear', temperatureC: 24, feelsLikeC: 24 },
+  cloud: { weatherCode: 3, cloudCover: 88, precipitation: 0, windSpeed: 14, label: 'Overcast', temperatureC: 17, feelsLikeC: 16 },
+  rain: { weatherCode: 63, cloudCover: 92, precipitation: 2.6, windSpeed: 18, label: 'Rain', temperatureC: 14, feelsLikeC: 12 },
+  storm: { weatherCode: 95, cloudCover: 100, precipitation: 6, windSpeed: 30, label: 'Thunderstorm', temperatureC: 16, feelsLikeC: 14 },
+  snow: { weatherCode: 73, cloudCover: 90, precipitation: 1.6, windSpeed: 10, label: 'Snow', temperatureC: -1, feelsLikeC: -5 },
+  fog: { weatherCode: 45, cloudCover: 95, precipitation: 0, windSpeed: 4, label: 'Fog', temperatureC: 9, feelsLikeC: 8 },
+}
+
 let devOverride: Partial<{ weather: Partial<WeatherSnapshot>; hour: number }> | null = null
 let devMusic: MusicState | null = null
 if (import.meta.env.DEV) {
@@ -609,18 +618,51 @@ if (import.meta.env.DEV) {
     setMusic(next: MusicState | null) {
       devMusic = next
     },
+    /** Pin the weather to a preset (clear, cloud, rain, storm, snow, fog) for demos and screenshots. */
+    setWeather(name: string) {
+      weather = { ...sampleWeather(), ...DEV_WEATHER[name]!, source: 'live', placeLabel: 'Sydney', fetchedAt: Date.now() }
+      lastWeatherStamp = 0
+    },
   }
-  // ?show=keys | welcome | settings:<tab> opens an overlay straight away, for headless screenshots.
-  const show = new URLSearchParams(location.search).get('show')
-  if (show) {
-    localStorage.setItem('atmo.welcome.v1', '1')
-    window.setTimeout(() => {
-      if (show === 'keys') openSheet(ui.keys)
-      else if (show === 'welcome') welcome.open()
-      else if (show.startsWith('settings')) setPanel(true, show.split(':')[1] ?? 'room')
-    }, 300)
-  }
+  applyDevQuery()
 }
+
+/**
+ * Dev-only URL switches that put the app in a known state, so screenshots and the demo video can be reproduced:
+ *   ?wx=clear|cloud|rain|storm|snow|fog   fixed weather (no network)      ?view=room|desk|window   camera
+ *   ?timer=run                            start a focus round             ?tasks=demo              sample tasks
+ *   ?show=keys|welcome|settings:<tab>     open an overlay                 ?widget=pomodoro|timer|stopwatch|moon
+ * See docs/development.md and scripts/capture-media.mjs.
+ */
+function applyDevQuery() {
+  const q = new URLSearchParams(location.search)
+  if (![...q.keys()].length) return
+  localStorage.setItem('atmo.welcome.v1', '1')
+  const wx = q.get('wx')
+  if (wx && DEV_WEATHER[wx]) {
+    weather = { ...sampleWeather(), ...DEV_WEATHER[wx]!, source: 'live', placeLabel: 'Sydney', fetchedAt: Date.now() }
+    lastWeatherStamp = 0
+  }
+  if (q.get('widget')) setTopWidget(q.get('widget') as AtmoSettings['topWidget'])
+  if (q.get('tasks') === 'demo') {
+    for (const t of ['Write the project brief', 'Review the pull request', 'Book dentist', 'Water the plants']) taskStore.add(t)
+    taskStore.focus(taskStore.items[0]!.id)
+    taskStore.toggle(taskStore.items[3]!.id)
+  }
+  window.setTimeout(() => {
+    const view = q.get('view')
+    if (view === 'room' || view === 'desk' || view === 'window') {
+      scene.setView(view)
+      ;(scene as unknown as { stepView(dt: number): void }).stepView(5)
+    }
+    if (q.get('timer') === 'run') timerWidget.act('toggle', 'pomodoro')
+    const show = q.get('show')
+    if (show === 'keys') openSheet(ui.keys)
+    else if (show === 'welcome') welcome.open()
+    else if (show?.startsWith('settings')) setPanel(true, show.split(':')[1] ?? 'room')
+  }, 300)
+}
+
 
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000)
@@ -701,6 +743,7 @@ startAmbientCare({
 })
 
 async function refreshWeather(manual = false) {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('wx')) return // pinned for screenshots
   try {
     const loc = await resolveLocation(settings.locationMode, {
       latitude: settings.latitude,
