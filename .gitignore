@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Blender backups and caches
+*.blend1
+__pycache__/
