@@ -25,6 +25,7 @@ Open [http://127.0.0.1:4729](http://127.0.0.1:4729). Use `127.0.0.1`, not `local
 
 | Key | Action |
 | --- | --- |
+| `?` | All shortcuts |
 | `S` | Settings |
 | `F` | Fullscreen |
 | `W` | Weather sheet (UV + next hours) |

@@ -16,6 +16,7 @@ import { Visualiser } from './atmo/visualiser'
 import { TaskPanel, TaskStore } from './atmo/tasks'
 import { LibraryPicker } from './atmo/picker'
 import { startAmbientCare } from './atmo/ambient'
+import { Welcome, closeSheet, openSheet, sheetOpen, startTooltips } from './atmo/guide'
 
 const root = document.querySelector<HTMLElement>('#app')
 if (!root) throw new Error('#app missing')
@@ -36,7 +37,9 @@ let musicDirty = true
 const taskStore = new TaskStore()
 const taskPanel = new TaskPanel(ui.tasks, taskStore)
 const picker = new LibraryPicker(ui.picker, spotify)
-picker.onNeedConnect = () => setPanel(true)
+picker.onNeedConnect = () => setPanel(true, 'music')
+const welcome = new Welcome(ui.welcome, () => connectSpotify(), () => spotify.connected)
+startTooltips(ui.tip)
 const timerWidget = new TimerWidget(
   ui.sky,
   () => ({ focusMin: settings.focusMin, breakMin: settings.breakMin, timerMin: settings.timerMin }),
@@ -55,6 +58,32 @@ const fab = document.querySelector<HTMLButtonElement>('#fab')!
 const closeBtn = document.querySelector<HTMLButtonElement>('#close-panel')!
 fab.addEventListener('click', () => setPanel(!panelOpen))
 closeBtn.addEventListener('click', () => setPanel(false))
+
+ui.panel.querySelector('.pn-tabs')!.addEventListener('click', (e) => {
+  const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab
+  if (tab) showTab(tab)
+})
+
+ui.panel.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.seg button')
+  if (!btn) return
+  const select = document.getElementById(btn.parentElement!.dataset.for!) as HTMLSelectElement
+  if (select.value === btn.dataset.v) return
+  select.value = btn.dataset.v!
+  select.dispatchEvent(new Event('change'))
+  syncSegs()
+})
+
+document.querySelector('#show-keys')!.addEventListener('click', () => {
+  setPanel(false)
+  openSheet(ui.keys)
+})
+document.querySelector('#show-welcome')!.addEventListener('click', () => {
+  setPanel(false)
+  welcome.open()
+})
+
+if (welcome.firstRun) window.setTimeout(() => !panelOpen && welcome.open(), 1600)
 
 document.querySelector('#motion')!.addEventListener('input', (e) => {
   settings.motion = Number((e.target as HTMLInputElement).value)
@@ -135,16 +164,25 @@ document.querySelector('#spotify-connect')!.addEventListener('click', () => {
     syncSpotifyUi()
     return
   }
-  const id = document.querySelector<HTMLInputElement>('#spotify-client')!.value.trim()
+  connectSpotify()
+})
+
+/** One click from anywhere: straight to Spotify when we know the app, otherwise to the setup steps. */
+function connectSpotify() {
+  const field = document.querySelector<HTMLInputElement>('#spotify-client')!
+  const id = (field.value || settings.spotifyClientId).trim()
   if (!/^[0-9a-f]{32}$/i.test(id)) {
+    setPanel(true, 'music')
     document.querySelector<HTMLDetailsElement>('#spotify-setup')!.open = true
-    showToast('Paste your Spotify app Client ID first', true)
+    field.focus()
+    showToast('Paste your Spotify app Client ID to connect')
     return
   }
   settings.spotifyClientId = id
   persist()
+  showToast('Opening Spotify…')
   void spotify.connect(id)
-})
+}
 
 document.querySelector('#show-lyrics')!.addEventListener('change', (e) => {
   settings.showLyrics = (e.target as HTMLInputElement).checked
@@ -210,7 +248,7 @@ function currentMusic(): MusicState {
 
 function musicAction(kind: SpotifyAction, frac = 0) {
   if (!spotify.connected) {
-    showToast('Connect Spotify in Settings to control playback')
+    showToast('This is the demo playlist — connect Spotify to control your music')
     return
   }
   if (!spotify.state.track) {
@@ -314,6 +352,10 @@ ui.nowPlaying.addEventListener('click', (e) => {
     picker.toggle()
     return
   }
+  if (act === 'connect') {
+    connectSpotify()
+    return
+  }
   if (act) {
     musicAction(act as SpotifyAction)
     return
@@ -349,6 +391,7 @@ function artHtml(t: MusicTrack, cls: string) {
 }
 
 let npKey = ''
+let npTrack = ''
 let npFill: HTMLElement | null = null
 let npCur: HTMLElement | null = null
 let npLeft: HTMLElement | null = null
@@ -404,7 +447,11 @@ function updateNowPlaying(m: MusicState, now: number) {
           <div class="np-title">${escapeHtml(t.title)}</div>
           <div class="np-artist">${escapeHtml(t.artist)}</div>
         </div>
-        <button type="button" class="np-lib" data-act="library" aria-label="Playlists and devices" title="Playlists &amp; devices (P)">${NP_ICON.library}</button>
+        ${
+          live
+            ? `<button type="button" class="np-lib" data-act="library" aria-label="Playlists and devices" title="Playlists &amp; devices (P)">${NP_ICON.library}</button>`
+            : '<button type="button" class="np-connect" data-act="connect" title="Show your own music">Connect</button>'
+        }
       </div>
       <div class="np-prog">
         <span class="np-time" data-role="cur">0:00</span>
@@ -412,14 +459,20 @@ function updateNowPlaying(m: MusicState, now: number) {
         <span class="np-time np-left" data-role="left">-0:00</span>
       </div>
       <div class="np-ctl">
-        <button type="button" data-act="shuffle" class="${m.shuffle ? 'on' : ''}" aria-label="Shuffle">${NP_ICON.shuffle}</button>
-        <button type="button" data-act="previous" aria-label="Previous">${NP_ICON.prev}</button>
-        <button type="button" data-act="toggle" class="main" aria-label="${m.isPlaying ? 'Pause' : 'Play'}">${m.isPlaying ? NP_ICON.pause : NP_ICON.play}</button>
-        <button type="button" data-act="next" aria-label="Next">${NP_ICON.next}</button>
+        <button type="button" data-act="shuffle" class="${m.shuffle ? 'on' : ''}" aria-label="Shuffle" title="${m.shuffle ? 'Shuffle on' : 'Shuffle off'}">${NP_ICON.shuffle}</button>
+        <button type="button" data-act="previous" aria-label="Previous" title="Previous (B)">${NP_ICON.prev}</button>
+        <button type="button" data-act="toggle" class="main" aria-label="${m.isPlaying ? 'Pause' : 'Play'}" title="${m.isPlaying ? 'Pause' : 'Play'} (Space)">${m.isPlaying ? NP_ICON.pause : NP_ICON.play}</button>
+        <button type="button" data-act="next" aria-label="Next" title="Next (N)">${NP_ICON.next}</button>
         <button type="button" data-act="repeat" class="${m.repeat !== 'off' ? 'on' : ''}" aria-label="${m.repeat === 'track' ? 'Repeat one' : m.repeat === 'context' ? 'Repeat all' : 'Repeat'}" title="${m.repeat === 'track' ? 'Repeat one' : m.repeat === 'context' ? 'Repeat all' : 'Repeat off'}">${m.repeat === 'track' ? NP_ICON.repeatOne : NP_ICON.repeat}</button>
-        <button type="button" data-act="like" class="${m.liked ? 'on liked' : ''}" aria-label="${m.liked ? 'Remove from Liked Songs' : 'Add to Liked Songs'}" title="${m.liked ? 'Added to Liked Songs' : 'Add to Liked Songs'}">${m.liked ? NP_ICON.liked : NP_ICON.like}</button>
+        <button type="button" data-act="like" class="${m.liked ? 'on liked' : ''}" aria-label="${m.liked ? 'Remove from Liked Songs' : 'Add to Liked Songs'}" title="${m.liked ? 'In Liked Songs (L)' : 'Add to Liked Songs (L)'}">${m.liked ? NP_ICON.liked : NP_ICON.like}</button>
       </div>
       ${next}`
+    if (npTrack && npTrack !== t.id) {
+      el.classList.remove('swap')
+      void el.offsetWidth
+      el.classList.add('swap')
+    }
+    npTrack = t.id
     npFill = el.querySelector('.np-fill')
     npCur = el.querySelector('[data-role="cur"]')
     npLeft = el.querySelector('[data-role="left"]')
@@ -480,12 +533,22 @@ function typingInField(e: KeyboardEvent) {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (welcome.isOpen) {
+    welcome.key(e)
+    return
+  }
   if (e.key === 'Escape') {
     setPanel(false)
     picker.close()
     closeWeatherSheet()
+    closeSheet(ui.keys)
   }
   if (typingInField(e)) return
+  if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+    if (sheetOpen(ui.keys)) closeSheet(ui.keys)
+    else openSheet(ui.keys)
+    return
+  }
   if (e.key === 's' || e.key === 'S') setPanel(!panelOpen)
   if (e.key === 'w' || e.key === 'W') {
     if (weatherSheetOpen) closeWeatherSheet()
@@ -546,6 +609,16 @@ if (import.meta.env.DEV) {
     setMusic(next: MusicState | null) {
       devMusic = next
     },
+  }
+  // ?show=keys | welcome | settings:<tab> opens an overlay straight away, for headless screenshots.
+  const show = new URLSearchParams(location.search).get('show')
+  if (show) {
+    localStorage.setItem('atmo.welcome.v1', '1')
+    window.setTimeout(() => {
+      if (show === 'keys') openSheet(ui.keys)
+      else if (show === 'welcome') welcome.open()
+      else if (show.startsWith('settings')) setPanel(true, show.split(':')[1] ?? 'room')
+    }, 300)
   }
 }
 
@@ -786,30 +859,66 @@ function closeWeatherSheet() {
   updateHud()
 }
 
-function setPanel(open: boolean) {
+let panelTimer = 0
+
+function setPanel(open: boolean, tab?: string) {
+  if (tab) showTab(tab)
+  if (open === panelOpen) return
   panelOpen = open
-  ui.panel.hidden = !open
-  if (open) syncSpotifyUi()
+  window.clearTimeout(panelTimer)
+  if (open) {
+    ui.panel.hidden = false
+    ui.panel.dataset.closing = 'false'
+    syncSpotifyUi()
+  } else {
+    ui.panel.dataset.closing = 'true'
+    panelTimer = window.setTimeout(() => (ui.panel.hidden = true), 260)
+  }
+}
+
+function showTab(tab: string) {
+  localStorage.setItem('atmo.tab', tab)
+  for (const b of ui.panel.querySelectorAll<HTMLElement>('[data-tab]')) {
+    b.classList.toggle('on', b.dataset.tab === tab)
+    b.setAttribute('aria-selected', String(b.dataset.tab === tab))
+  }
+  for (const p of ui.panel.querySelectorAll<HTMLElement>('[data-pane]')) p.hidden = p.dataset.pane !== tab
+}
+showTab(localStorage.getItem('atmo.tab') ?? 'room')
+
+function syncSegs() {
+  for (const s of ui.panel.querySelectorAll<HTMLElement>('.seg')) {
+    const value = (document.getElementById(s.dataset.for!) as HTMLSelectElement).value
+    for (const b of s.querySelectorAll<HTMLElement>('button')) {
+      b.classList.toggle('on', b.dataset.v === value)
+      b.setAttribute('aria-checked', String(b.dataset.v === value))
+    }
+  }
 }
 
 function syncSpotifyUi() {
   const status = document.querySelector<HTMLElement>('#spotify-status')!
+  const sub = document.querySelector<HTMLElement>('#spotify-sub')!
   const btn = document.querySelector<HTMLButtonElement>('#spotify-connect')!
-  const clientRow = document.querySelector<HTMLElement>('#spotify-client-row')!
+  const setup = document.querySelector<HTMLElement>('#spotify-setup')!
   const m = spotify.state
   if (!spotify.connected) {
-    status.textContent = 'Not connected · showing a demo playlist'
+    status.textContent = 'Not connected'
     status.dataset.live = 'false'
+    sub.textContent = 'A demo playlist plays until you connect.'
     btn.textContent = 'Connect Spotify'
-    clientRow.hidden = false
+    btn.className = 'btn primary'
+    setup.hidden = false
     return
   }
   status.dataset.live = 'true'
-  status.textContent = m.track
+  status.textContent = 'Spotify connected'
+  sub.textContent = m.track
     ? `${m.isPlaying ? 'Playing' : 'Paused'} · ${m.track.title}${m.device ? ` on ${m.device.name}` : ''}`
-    : 'Connected · nothing playing'
-  btn.textContent = 'Disconnect Spotify'
-  clientRow.hidden = true
+    : 'Nothing playing right now'
+  btn.textContent = 'Disconnect'
+  btn.className = 'btn ghost'
+  setup.hidden = true
 }
 
 function persist() {
@@ -855,6 +964,7 @@ function syncForm() {
   document.querySelector<HTMLInputElement>('#keep-awake')!.checked = settings.keepAwake
   document.querySelector<HTMLSelectElement>('#visualiser')!.value = settings.visualiser
   document.querySelector('#spotify-redirect')!.textContent = spotifyRedirectUri()
+  syncSegs()
 }
 
 function bindSettingsUi() {
@@ -862,13 +972,21 @@ function bindSettingsUi() {
 }
 
 function showToast(message: string, error = false) {
-  ui.toast.hidden = false
   ui.toast.dataset.error = error ? 'true' : 'false'
   ui.toast.textContent = message
   window.clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => {
-    ui.toast.hidden = true
-  }, 2800)
+  if (ui.toast.hidden) {
+    ui.toast.hidden = false
+    void ui.toast.offsetWidth
+  }
+  ui.toast.dataset.show = 'true'
+  toastTimer = window.setTimeout(
+    () => {
+      ui.toast.dataset.show = 'false'
+      toastTimer = window.setTimeout(() => (ui.toast.hidden = true), 400)
+    },
+    error ? 4200 : 2600,
+  )
 }
 
 async function toggleFullscreen() {

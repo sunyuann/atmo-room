@@ -10,7 +10,7 @@ export const DEFAULT_SETTINGS: AtmoSettings = {
   quality: 'hd',
   showHud: true,
   lampOn: true,
-  spotifyClientId: '',
+  spotifyClientId: (import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined) ?? '',
   showLyrics: true,
   albumGlow: true,
   showNowPlaying: true,
@@ -32,6 +32,7 @@ export function loadSettings(): AtmoSettings {
     const parsed = JSON.parse(raw) as Partial<AtmoSettings>
     const merged = { ...DEFAULT_SETTINGS, ...parsed }
     if (merged.visualiser !== 'off') merged.visualiser = 'aurora'
+    if (!merged.spotifyClientId) merged.spotifyClientId = DEFAULT_SETTINGS.spotifyClientId
     return merged
   } catch {
     return { ...DEFAULT_SETTINGS }
@@ -41,6 +42,57 @@ export function loadSettings(): AtmoSettings {
 export function saveSettings(settings: AtmoSettings) {
   localStorage.setItem(KEY, JSON.stringify(settings))
 }
+
+/** A row of choices that drives a hidden <select>, so the select's change handler stays the one source of truth. */
+function seg(id: string, options: [value: string, label: string][]) {
+  return `<div class="seg" data-for="${id}" role="radiogroup">${options
+    .map(([v, label]) => `<button type="button" role="radio" data-v="${v}">${label}</button>`)
+    .join('')}</div>
+    <select id="${id}" hidden>${options.map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select>`
+}
+
+function toggle(id: string, label: string, hint = '') {
+  return `<label class="row">
+          <span>${label}${hint ? `<small class="${hint.length > 3 ? 'sub' : 'key'}">${hint}</small>` : ''}</span>
+          <input type="checkbox" class="switch" id="${id}" />
+        </label>`
+}
+
+export const SHORTCUTS: [group: string, keys: [key: string, what: string][]][] = [
+  [
+    'Music',
+    [
+      ['Space', 'Play or pause'],
+      ['N', 'Next track'],
+      ['B', 'Previous track'],
+      ['L', 'Like the song'],
+      ['P', 'Playlists & devices'],
+      ['Y', 'Floating lyrics'],
+      ['V', 'Ambient glow'],
+    ],
+  ],
+  [
+    'Focus',
+    [
+      ['T', 'Start or pause'],
+      ['R', 'Reset'],
+      ['K', 'Skip ahead'],
+      ['A', 'Add a task'],
+      ['M', 'Switch widget'],
+    ],
+  ],
+  [
+    'Room',
+    [
+      ['C', 'Change view'],
+      ['W', 'Forecast'],
+      ['F', 'Fullscreen'],
+      ['S', 'Settings'],
+      ['?', 'This list'],
+      ['Esc', 'Close'],
+    ],
+  ],
+]
 
 export function mountShell(root: HTMLElement): {
   canvas: HTMLCanvasElement
@@ -53,6 +105,9 @@ export function mountShell(root: HTMLElement): {
   picker: HTMLElement
   panel: HTMLElement
   toast: HTMLElement
+  keys: HTMLElement
+  welcome: HTMLElement
+  tip: HTMLElement
 } {
   root.innerHTML = `
     <canvas id="atmo-canvas" aria-label="Atmo generative atmosphere"></canvas>
@@ -65,30 +120,49 @@ export function mountShell(root: HTMLElement): {
     <section class="picker" id="picker" aria-label="Spotify library" hidden></section>
     <div class="lyr" id="lyr" aria-hidden="true" hidden></div>
     <section class="np" id="np" aria-label="Now playing" hidden></section>
-    <div class="toast" id="toast" hidden></div>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <div class="tip" id="tip" role="tooltip" hidden></div>
     <button type="button" class="fab" id="fab" title="Settings (S)">Settings</button>
+
+    <div class="sheet-wrap keys" id="keys" hidden>
+      <div class="sheet-card" role="dialog" aria-label="Keyboard shortcuts">
+        <header>
+          <h2>Shortcuts</h2>
+          <button type="button" class="icon-btn" data-close aria-label="Close" title="Close (Esc)">×</button>
+        </header>
+        <div class="keys-grid">${SHORTCUTS.map(
+          ([group, keys]) => `<section><h3>${group}</h3><dl>${keys
+            .map(([k, what]) => `<div><dt><kbd>${k}</kbd></dt><dd>${what}</dd></div>`)
+            .join('')}</dl></section>`,
+        ).join('')}</div>
+        <p class="keys-foot">You can also click things in the room: the lamp, the window, the cat, and the keys on the Stream Deck.</p>
+      </div>
+    </div>
+
+    <div class="sheet-wrap welcome" id="welcome" hidden></div>
+
     <aside class="panel" id="panel" hidden>
-      <header>
+      <header class="pn-head">
         <div>
           <p class="eyebrow">Second monitor</p>
           <h1>Atmo</h1>
         </div>
-        <button type="button" class="icon-btn" id="close-panel" aria-label="Close">×</button>
+        <button type="button" class="icon-btn" id="close-panel" aria-label="Close" title="Close (Esc)">×</button>
       </header>
-      <p class="lede">
-        A quiet room for your spare display — weather settles into the whole room, a lamp you can click, and a calm clock.
-      </p>
+      <nav class="pn-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="room">Room</button>
+        <button type="button" role="tab" data-tab="music">Music</button>
+        <button type="button" role="tab" data-tab="focus">Focus</button>
+        <button type="button" role="tab" data-tab="display">Display</button>
+      </nav>
 
-      <section>
+      <div class="pn-pane" data-pane="room">
         <h2>Weather</h2>
-        <label class="stack">
-          <span>Location</span>
-          <select id="location-mode">
-            <option value="auto">Near me (browser)</option>
-            <option value="sydney">Sydney</option>
-            <option value="manual">Manual coordinates</option>
-          </select>
-        </label>
+        ${seg('location-mode', [
+          ['auto', 'Near me'],
+          ['sydney', 'Sydney'],
+          ['manual', 'Custom'],
+        ])}
         <div class="coords" id="coords" hidden>
           <label class="stack">
             <span>Latitude</span>
@@ -99,69 +173,56 @@ export function mountShell(root: HTMLElement): {
             <input type="number" id="lon" step="0.01" />
           </label>
         </div>
-        <button type="button" class="btn" id="refresh-weather">Refresh weather</button>
-      </section>
+        <button type="button" class="btn ghost" id="refresh-weather">Refresh weather</button>
+        <h2>On screen</h2>
+        ${toggle('show-hud', 'Clock and weather')}
+        <p class="hint">Click the lamp, window, plant or cat. Hover the clock for the forecast.</p>
+      </div>
 
-      <section>
-        <h2>Spotify</h2>
-        <p class="status" id="spotify-status">Not connected · showing a demo playlist</p>
-        <label class="stack" id="spotify-client-row">
-          <span>Client ID</span>
-          <input type="text" id="spotify-client" placeholder="Paste from developer.spotify.com" spellcheck="false" autocomplete="off" />
-        </label>
-        <button type="button" class="btn" id="spotify-connect">Connect Spotify</button>
-        <label class="row">
-          <span>Now-playing card on screen</span>
-          <input type="checkbox" id="show-np" />
-        </label>
-        <label class="row">
-          <span>Up next on the card</span>
-          <input type="checkbox" id="show-queue" />
-        </label>
-        <label class="stack">
-          <span>Ambient glow (<kbd>V</kbd>)</span>
-          <select id="visualiser">
-            <option value="aurora">Soft glow</option>
-            <option value="off">Off</option>
-          </select>
-        </label>
-        <p class="hint">A slow wash of album colour along the bottom edge while music plays.</p>
-        <label class="row">
-          <span>Lyrics float over the room (<kbd>Y</kbd>)</span>
-          <input type="checkbox" id="show-lyric-hud" />
-        </label>
-        <label class="row">
-          <span>Synced lyrics on the monitor</span>
-          <input type="checkbox" id="show-lyrics" />
-        </label>
-        <label class="row">
-          <span>Album colour lights the room</span>
-          <input type="checkbox" id="album-glow" />
-        </label>
-        <details class="hint setup" id="spotify-setup">
-          <summary>First-time setup (2 minutes)</summary>
+      <div class="pn-pane" data-pane="music" hidden>
+        <div class="sp-card">
+          <p class="status" id="spotify-status">Not connected</p>
+          <p class="sp-sub" id="spotify-sub">A demo playlist plays until you connect.</p>
+          <button type="button" class="btn primary" id="spotify-connect">Connect Spotify</button>
+        </div>
+        <details class="setup" id="spotify-setup">
+          <summary>Use your own Spotify app</summary>
+          <label class="stack" id="spotify-client-row">
+            <span>Client ID</span>
+            <input type="text" id="spotify-client" placeholder="Paste from developer.spotify.com" spellcheck="false" autocomplete="off" />
+          </label>
           <ol>
-            <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">developer.spotify.com/dashboard</a> and create an app.</li>
+            <li>Create an app at <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">developer.spotify.com/dashboard</a>.</li>
             <li>Add the redirect URI <code id="spotify-redirect"></code> and tick <em>Web API</em>.</li>
-            <li>Copy the app's Client ID here and press Connect.</li>
+            <li>Paste its Client ID above and press Connect.</li>
           </ol>
-          <p>Playback controls (play, skip, seek, volume) need Spotify Premium. Lyrics come from LRCLIB.</p>
+          <p>Controlling playback needs Spotify Premium. Lyrics come from LRCLIB.</p>
         </details>
-        <p class="hint">Click the player on the left monitor, or use <kbd>Space</kbd> play/pause · <kbd>N</kbd> next · <kbd>B</kbd> back · <kbd>L</kbd> like.</p>
-      </section>
+        <h2>On screen</h2>
+        ${toggle('show-np', 'Now-playing card')}
+        ${toggle('show-queue', 'Up next on the card')}
+        ${toggle('show-lyric-hud', 'Floating lyrics', 'Y')}
+        ${toggle('show-lyrics', 'Lyrics on the left monitor')}
+        <h2>Light</h2>
+        ${toggle('album-glow', 'Album colour lights the room')}
+        <div class="row">
+          <span>Ambient glow<small class="key">V</small></span>
+          ${seg('visualiser', [
+            ['aurora', 'On'],
+            ['off', 'Off'],
+          ])}
+        </div>
+      </div>
 
-      <section>
+      <div class="pn-pane" data-pane="focus" hidden>
         <h2>Top-right widget</h2>
-        <label class="stack">
-          <span>Show</span>
-          <select id="top-widget">
-            <option value="pomodoro">Pomodoro</option>
-            <option value="timer">Timer</option>
-            <option value="stopwatch">Stopwatch</option>
-            <option value="moon">Moon &amp; date</option>
-            <option value="off">Nothing</option>
-          </select>
-        </label>
+        ${seg('top-widget', [
+          ['pomodoro', 'Pomodoro'],
+          ['timer', 'Timer'],
+          ['stopwatch', 'Stopwatch'],
+          ['moon', 'Moon'],
+          ['off', 'None'],
+        ])}
         <div class="coords" id="pomo-fields">
           <label class="stack">
             <span>Focus (min)</span>
@@ -176,41 +237,31 @@ export function mountShell(root: HTMLElement): {
           <span>Timer length (min)</span>
           <input type="number" id="timer-min" min="1" max="600" step="1" />
         </label>
-        <label class="row">
-          <span>Focus mode: quiet the room during a focus round</span>
-          <input type="checkbox" id="focus-mode" />
-        </label>
-        <p class="hint">Tasks live under the widget — press <kbd>A</kbd> to add one, click a task to focus on it. <kbd>C</kbd> changes the camera view.</p>
-        <p class="hint"><kbd>T</kbd> start / pause · <kbd>R</kbd> reset · <kbd>K</kbd> skip · <kbd>M</kbd> switch widget. Or hover it and click. A soft chime plays when time is up.</p>
-      </section>
+        ${toggle('focus-mode', 'Quiet the room while focusing', 'Pomodoro only')}
+        <p class="hint">Press <kbd>T</kbd> to start and <kbd>A</kbd> to add a task. Click a task to make it the one you're working on.</p>
+      </div>
 
-      <section>
-        <h2>Presence</h2>
-        <label class="stack">
-          <span>Render quality</span>
-          <select id="quality">
-            <option value="standard">Standard (1×)</option>
-            <option value="hd">HD Crisp (1.5×)</option>
-            <option value="ultra">Ultra HD (2×)</option>
-          </select>
-        </label>
+      <div class="pn-pane" data-pane="display" hidden>
+        <h2>Picture</h2>
+        ${seg('quality', [
+          ['standard', 'Standard'],
+          ['hd', 'Crisp'],
+          ['ultra', 'Ultra'],
+        ])}
         <label class="stack">
           <span>Motion <em id="motion-val">1.0</em></span>
           <input type="range" id="motion" min="0.3" max="1.8" step="0.1" />
         </label>
-        <label class="row">
-          <span>Keep the display awake</span>
-          <input type="checkbox" id="keep-awake" />
-        </label>
-        <label class="row">
-          <span>Show clock</span>
-          <input type="checkbox" id="show-hud" />
-        </label>
-        <p class="hint">Click the lamp, window, plant, or cat. Hover the clock (or press <kbd>W</kbd>) for forecast.</p>
-      </section>
+        ${toggle('keep-awake', 'Keep the display awake')}
+        <h2>Help</h2>
+        <div class="pn-links">
+          <button type="button" class="btn ghost" id="show-keys">Keyboard shortcuts <kbd>?</kbd></button>
+          <button type="button" class="btn ghost" id="show-welcome">Replay the welcome</button>
+        </div>
+      </div>
 
       <footer>
-        <p>Fullscreen <kbd>F</kbd> · settings <kbd>S</kbd> · weather <kbd>W</kbd> · Esc closes</p>
+        <kbd>?</kbd> shortcuts · <kbd>F</kbd> fullscreen · <kbd>Esc</kbd> close
       </footer>
     </aside>
   `
@@ -226,5 +277,8 @@ export function mountShell(root: HTMLElement): {
     picker: root.querySelector('#picker')!,
     panel: root.querySelector('#panel')!,
     toast: root.querySelector('#toast')!,
+    keys: root.querySelector('#keys')!,
+    welcome: root.querySelector('#welcome')!,
+    tip: root.querySelector('#tip')!,
   }
 }

@@ -41,7 +41,14 @@ export function startAmbientCare(opts: Options) {
   const wake = () => {
     if (body.dataset.idle === 'true') body.dataset.idle = 'false'
     window.clearTimeout(idleTimer)
-    idleTimer = window.setTimeout(() => (body.dataset.idle = 'true'), 4000)
+    idleTimer = window.setTimeout(settle, 4000)
+  }
+  const settle = () => {
+    const busy =
+      document.activeElement?.matches('input, textarea, select') ||
+      document.querySelector('.panel:not([hidden]), .picker:not([hidden]), .sheet-wrap:not([hidden])')
+    if (busy) idleTimer = window.setTimeout(settle, 4000)
+    else body.dataset.idle = 'true'
   }
   for (const ev of ['pointermove', 'pointerdown', 'keydown'] as const) window.addEventListener(ev, wake, { passive: true })
   wake()
