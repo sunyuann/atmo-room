@@ -5,7 +5,7 @@
 **A cozy 3D study for your spare monitor.**
 A real-time room with the *actual* weather outside the window, your Spotify on the desk, and a quiet pomodoro and task list in the corner.
 
-[**Live demo →**](https://atmo-room.vercel.app) &nbsp;·&nbsp; [Watch the demo video (MP4)](docs/media/demo.mp4) &nbsp;·&nbsp; [Case study](docs/design.md) &nbsp;·&nbsp; [Quick start](#quick-start)
+[**Live demo →**](https://atmo-room.vercel.app) &nbsp;·&nbsp; [Watch the demo video](https://atmo-room.vercel.app/demo.mp4) &nbsp;·&nbsp; [Case study](docs/design.md) &nbsp;·&nbsp; [Quick start](#quick-start)
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178c6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-r187-000000?logo=threedotjs&logoColor=white)
@@ -141,17 +141,17 @@ Or host it anywhere static (see [Deploying](docs/development.md#deploying)). The
 
 ```mermaid
 flowchart LR
-    subgraph Browser
+    subgraph Browser["Browser"]
         direction TB
-        M[main.ts<br/>state, HUD, input] --> S[scene.ts<br/>Three.js room]
-        M --> HUD[DOM HUD<br/>timer, tasks, now playing, settings]
-        S --> O[outside.ts<br/>GLSL sky, sea, weather]
-        S --> T[Canvas textures<br/>monitors, phone, watch, Stream Deck]
+        M["main.ts<br/>state, HUD, input"] --> S["scene.ts<br/>Three.js room"]
+        M --> HUD["DOM HUD<br/>timer, tasks, now playing, settings"]
+        S --> O["outside.ts<br/>GLSL sky, sea, weather"]
+        S --> T["Canvas textures<br/>monitors, phone, watch, Stream Deck"]
     end
-    GLB[(room.glb<br/>modelled in Blender)] --> S
-    W[Open-Meteo<br/>weather] --> M
-    SP[Spotify Web API<br/>PKCE, no server] --> M
-    L[LRCLIB<br/>synced lyrics] --> M
+    GLB[("room.glb<br/>modelled in Blender")] --> S
+    W["Open-Meteo<br/>weather"] --> M
+    SP["Spotify Web API<br/>PKCE, no server"] --> M
+    L["LRCLIB<br/>synced lyrics"] --> M
 ```
 
 The room is a single glTF model authored procedurally in Blender. Everything else is generated in the browser: the view outside the window is one GLSL shader driven by the time, weather and the real position of the sun and moon; the monitors, phone and watch are canvas textures repainted only when something visible changes; materials get procedural texture detail at load. There is no server, and the only network calls are to the three services above.

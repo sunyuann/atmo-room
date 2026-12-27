@@ -56,7 +56,7 @@ It is deliberately **not** a productivity system, a to-do manager or a Spotify r
 ## What a visitor can try
 
 - The [live demo](https://atmo-room.vercel.app), with no install and no account.
-- The [demo video](media/demo.mp4), a short tour of the room, the day, the weather, focus mode and the interface.
+- The [demo video](https://atmo-room.vercel.app/demo.mp4), a short tour of the room, the day, the weather, focus mode and the interface.
 - This repository, including the Blender script that builds the room and the notes on how each part works.
 
 ## What it's not (yet)

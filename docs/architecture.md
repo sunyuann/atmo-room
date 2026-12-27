@@ -6,27 +6,27 @@ Atmo is a static single-page app: TypeScript, Three.js and a little DOM, bundled
 
 ```mermaid
 flowchart TB
-    subgraph External["External services (all optional, all keyless or PKCE)"]
-        OM[Open-Meteo<br/>forecast]
-        SPA[Spotify Web API]
-        LR[LRCLIB<br/>synced lyrics]
+    subgraph External["External services, all optional"]
+        OM["Open-Meteo forecast"]
+        SPA["Spotify Web API"]
+        LR["LRCLIB synced lyrics"]
     end
 
-    subgraph App["main.ts — the conductor"]
-        ST[Settings<br/>localStorage]
-        WX[weather.ts]
-        SPL[spotify.ts<br/>SpotifyLink]
-        TM[timer.ts]
-        TK[tasks.ts]
-        AMB[ambient.ts]
-        LOOP((frame loop<br/>requestAnimationFrame))
+    subgraph App["main.ts, the conductor"]
+        ST["Settings in localStorage"]
+        WX["weather.ts"]
+        SPL["spotify.ts, SpotifyLink"]
+        TM["timer.ts"]
+        TK["tasks.ts"]
+        AMB["ambient.ts"]
+        LOOP(("frame loop, requestAnimationFrame"))
     end
 
     subgraph Render["What you see"]
-        SC[scene.ts<br/>AtmoScene]
-        OUT[outside.ts<br/>WindowOutside shader]
-        CT[canvas textures<br/>monitors · phone · watch · Stream Deck]
-        HUD[DOM HUD<br/>clock · timer · tasks · now playing · settings]
+        SC["scene.ts, AtmoScene"]
+        OUT["outside.ts, WindowOutside shader"]
+        CT["canvas textures, monitors, phone, watch, Stream Deck"]
+        HUD["DOM HUD, clock, timer, tasks, now playing, settings"]
     end
 
     OM --> WX --> LOOP

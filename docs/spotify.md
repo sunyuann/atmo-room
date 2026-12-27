@@ -35,15 +35,15 @@ Atmo uses the **Authorization Code flow with PKCE**, which is designed for apps 
 
 ```mermaid
 sequenceDiagram
-    participant A as Atmo (browser)
+    participant A as Atmo in the browser
     participant S as accounts.spotify.com
-    A->>A: create a random verifier, hash it (S256)
-    A->>S: redirect with client_id, redirect_uri, scopes, code_challenge
-    S->>S: you sign in and approve
-    S->>A: redirect back with ?code=…
-    A->>S: POST /api/token with code + verifier
-    S->>A: access token (1 h) + refresh token
-    A->>A: store tokens in localStorage, start polling
+    A->>A: Create a random verifier and hash it
+    A->>S: Redirect with client id, redirect URI, scopes, and code challenge
+    S->>S: Sign in and approve
+    S->>A: Redirect back with an authorization code
+    A->>S: Exchange the code and verifier for tokens
+    S->>A: Return an access token and a refresh token
+    A->>A: Store tokens in localStorage and start polling
 ```
 
 - There is no client secret, so there's nothing secret in the code or the deployment.

@@ -77,12 +77,14 @@ Other settings:
 - `ATMO_URL` to capture from another address.
 - `CAPTURE_PORT` to run two captures at once.
 
-The README's `demo.mp4` joins the five clips, with no re-encode:
+The README's demo video joins the five clips. Re-encode it so browsers play it, then copy it to `public/demo.mp4` so the hosted demo can serve it. GitHub cannot preview the repository MP4.
 
 ```bash
 cd docs/media
 printf "file '%s'\n" tour.mp4 day.mp4 weather.mp4 focus.mp4 ui.mp4 > list.txt
-ffmpeg -f concat -i list.txt -c copy -movflags +faststart demo.mp4 && rm list.txt
+ffmpeg -f concat -i list.txt -vf "scale=in_range=full:out_range=tv,format=yuv420p" -c:v libx264 -profile:v main -level 4.0 -pix_fmt yuv420p -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 -crf 21 -preset slow -movflags +faststart demo.mp4
+rm list.txt
+cp demo.mp4 ../../public/demo.mp4
 ```
 
 ## Rebuilding the room

@@ -311,7 +311,7 @@ function ffmpeg(args) {
 
 function encode(frames, name) {
   const input = ['-framerate', String(FPS), '-i', join(frames, 'f%05d.jpg')]
-  ffmpeg([...input, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '21', '-preset', 'slow', '-movflags', '+faststart', join(OUT, `${name}.mp4`)])
+  ffmpeg([...input, '-vf', 'scale=in_range=full:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-profile:v', 'main', '-level', '4.0', '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-crf', '21', '-preset', 'slow', '-movflags', '+faststart', join(OUT, `${name}.mp4`)])
   // GIF for the README: smaller, palette tuned per clip.
   const vf = 'fps=12,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle'
   ffmpeg([...input, '-vf', vf, '-loop', '0', join(OUT, `${name}.gif`)])
