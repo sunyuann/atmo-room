@@ -108,7 +108,7 @@ export async function fetchWeather(opts: FetchOpts): Promise<WeatherSnapshot> {
   url.searchParams.set('forecast_days', '2')
   url.searchParams.set('timezone', 'auto')
 
-  const res = await fetch(url.toString())
+  const res = await fetch(url.toString(), { cache: 'no-store' })
   if (!res.ok) throw new Error(`Weather HTTP ${res.status}`)
   const data = (await res.json()) as {
     current: {

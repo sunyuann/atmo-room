@@ -60,7 +60,12 @@ export class AtmoScene {
   private glowColor = new THREE.Color('#ffffff')
   private glowTarget = new THREE.Color()
   private glowPlaced = false
-  private ready = false
+  private isReady = false
+  /** Download progress of the room model, 0 to 1. */
+  onProgress: ((ratio: number) => void) | null = null
+  /** Fires once the room is dressed and the first frame can be drawn. */
+  onReady: (() => void) | null = null
+  onFail: (() => void) | null = null
   private sunHome = new THREE.Vector3(2.2, 4, 1.5)
   private roomHeight = 2
   private outside: WindowOutside | null = null
@@ -137,6 +142,10 @@ export class AtmoScene {
 
     this.resize()
     window.addEventListener('resize', () => this.resize())
+  }
+
+  /** Starts loading the room. Call after `onProgress`, `onReady` and `onFail` are set. */
+  start() {
     this.loadRoom()
   }
 
@@ -294,7 +303,7 @@ export class AtmoScene {
     this.windowLight.visible = this.windowLight.intensity > 0.005
     this.lampLight.visible = this.lampLight.intensity > 0.005
 
-    if (this.ready && Math.abs(this.sun.position.y - this.lastSunY) > 0.004) {
+    if (this.isReady && Math.abs(this.sun.position.y - this.lastSunY) > 0.004) {
       this.lastSunY = this.sun.position.y
       this.sun.shadow.needsUpdate = true
       this.renderer.shadowMap.needsUpdate = true
@@ -342,7 +351,11 @@ export class AtmoScene {
 
     this.stepView(dt)
     this.controls.update()
-    if (this.ready) this.renderer.render(this.scene, this.camera)
+    if (this.isReady) this.renderer.render(this.scene, this.camera)
+  }
+
+  get ready() {
+    return this.isReady
   }
 
   get view(): ViewName {
@@ -352,7 +365,7 @@ export class AtmoScene {
   /** Glides the camera to a preset view: the whole room, the desk with both monitors, or the window. */
   setView(name: ViewName) {
     const to = this.views[name]
-    if (!to || !this.ready) return
+    if (!to || !this.isReady) return
     this.viewName = name
     this.viewAnim = {
       t: 0,
@@ -1021,11 +1034,15 @@ export class AtmoScene {
         this.lastSunY = NaN
         this.sun.shadow.needsUpdate = true
         this.renderer.shadowMap.needsUpdate = true
-        this.ready = true
+        this.isReady = true
+        this.onReady?.()
       },
-      undefined,
+      (ev) => {
+        if (ev.total > 0) this.onProgress?.(Math.min(1, ev.loaded / ev.total))
+      },
       (err) => {
         console.error('Room model failed to load', err)
+        this.onFail?.()
       },
     )
   }

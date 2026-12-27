@@ -49,14 +49,15 @@ flowchart TB
 
 ## Startup
 
-1. `mountShell()` (`settings.ts`) writes the page skeleton: the WebGL canvas, the HUD containers, and the settings panel.
-2. `new AtmoScene(canvas)` creates the renderer (ACES tone mapping, soft shadows, a `RoomEnvironment` reflection map) and the lights, then starts loading `public/models/room.glb`.
-3. Settings load from `localStorage` and are applied to the engine (quality, motion, lamp).
-4. Weather is requested (browser location if allowed, otherwise Sydney or manual coordinates). Until it arrives, a plausible sample sky is shown, so the room is never blank.
-5. `SpotifyLink.init()` finishes an OAuth redirect if the URL carries `?code=`, then starts polling. Without Spotify, `demoMusic()` provides a demo playlist with the same shape as live state.
-6. The frame loop starts. On first run, the welcome appears after 1.6 s.
+1. The page paints a loading screen (`#boot` in `index.html`) before any script runs: a dark room, a lit window, and the name.
+2. `mountShell()` (`settings.ts`) writes the page skeleton: the WebGL canvas, the HUD containers, and the settings panel.
+3. `new AtmoScene(canvas)` creates the renderer (ACES tone mapping, soft shadows, a `RoomEnvironment` reflection map) and the lights. `start()` then loads `public/models/room.glb`, and the loading bar follows the download.
+4. Settings load from `localStorage` and are applied to the engine (quality, motion, lamp).
+5. Weather is requested (browser location if allowed, otherwise Sydney or manual coordinates). Until it arrives, a plausible sample sky is shown, so the room is never blank.
+6. `SpotifyLink.init()` finishes an OAuth redirect if the URL carries `?code=`, then starts polling. Without Spotify, `demoMusic()` provides a demo playlist with the same shape as live state.
+7. The frame loop starts. When the room is dressed, the loading screen fades out. On first run, the welcome appears 1.6 s after that.
 
-When the model arrives, `loadRoom()` walks it once: it assigns materials and procedural surface detail (`surfaces.ts`), binds canvas textures to named screen meshes, registers hotspots (lamp, window, plant, cat), installs the window shader on the glass, computes the camera presets from the monitor and window bounds, and sets `ready`.
+When the model arrives, `loadRoom()` walks it once: it assigns materials and procedural surface detail (`surfaces.ts`), binds canvas textures to named screen meshes, registers hotspots (lamp, window, plant, cat), installs the window shader on the glass, computes the camera presets from the monitor and window bounds, and marks the scene ready.
 
 ## The frame loop
 
@@ -67,6 +68,8 @@ scene.render({ weather, hour, now, latitude, longitude, music, activity, showLyr
 ```
 
 Then it updates the DOM: the now-playing card, floating lyrics, the top-right widget, the focus-mode attribute and the glow canvas. `dt` is capped at 50 ms, so a stalled tab never makes animation jump.
+
+Weather is **not** timed from that capped `dt`. Open-Meteo updates current conditions every 15 minutes, and Atmo refetches on the wall clock: every 15 minutes while the tab is open, again when you come back to a stale tab, and after sleep or a lost connection. A failed fetch retries in 2 minutes.
 
 Most DOM work is **keyed**: a function builds a short string from the values it displays and only rewrites the DOM when that key changes. The now-playing card, for example, re-renders on a track or state change, and otherwise only moves its progress bar.
 
@@ -153,6 +156,7 @@ State on `<body>` drives whole-page modes in CSS:
 | A bright screen at night | Dims the HUD from 21:00 to 06:00 |
 | The cursor in the middle of the screen | Hides it after 4 s idle |
 | Laptop sleep / network loss | Detects time gaps and the `online` event, then refreshes weather and Spotify |
+| A tab left open for hours | Refetches the forecast every 15 minutes of real time, and when the tab becomes visible again if that forecast is stale |
 | GPU reset | Reloads on `webglcontextlost` / `webglcontextrestored` |
 | Slow leaks over days | Reloads once between 04:00 and 04:05 if it has been up for 4 hours and nothing is being typed |
 

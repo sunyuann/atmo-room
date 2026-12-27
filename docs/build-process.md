@@ -16,7 +16,8 @@ Atmo was built in stages. Each one left a working app behind it.
 | **6. Spotify** | PKCE sign-in, the player, synced lyrics, Up next, likes, playlists and devices, album-colour light | Music is what people actually have on while they work |
 | **7. Focus** | Pomodoro, timer and stopwatch, tasks, focus mode, camera views, working Stream Deck keys | Turns the ambient display into something useful during the day |
 | **8. Always on** | Wake lock, burn-in drift, night dimming, recovery from sleep and GPU resets | An ambient display's real test is the eighth hour |
-| **9. Polish** | Fluid scale, idle-calm controls, hover hints, the shortcut sheet, the welcome, tabbed settings, motion | Make it obvious how to use without reading anything |
+| **9. Polish** | Fluid scale, idle-calm controls, hover hints, the shortcut sheet, the welcome, tabbed settings, a loading screen, motion | Make it obvious how to use without reading anything |
+| **10. A room that stays current** | Forecast refetch on the wall clock, including after the tab has been in the background | A display left open all day should still show this afternoon's weather |
 
 Along the way some ideas were tried and dropped. A microphone-reactive visualiser was built and removed because a second-monitor display has no business listening to the room; it became the slow album-colour glow.
 

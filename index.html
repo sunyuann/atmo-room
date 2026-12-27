@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Atmo — ambient second-monitor atmosphere from weather, sound, and presence."
+      content="Atmo is a real-time 3D study for a spare monitor: live weather outside the window, Spotify on the desk, and a quiet focus timer."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,8 +15,49 @@
       rel="stylesheet"
     />
     <title>Atmo</title>
+    <style>
+      /* First paint, before the app stylesheet arrives. */
+      html, body { margin: 0; height: 100%; background: #161310; }
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        display: grid;
+        place-items: center;
+        background: #161310;
+        color: #f2ebe2;
+        font-family: 'DM Sans', Georgia, serif;
+        text-align: center;
+      }
+      .boot-title {
+        margin: 0.4rem 0 0;
+        font-family: Fraunces, Georgia, serif;
+        font-size: 3rem;
+        font-weight: 500;
+      }
+      .boot-kicker {
+        margin: 1.4rem 0 0;
+        color: #c4a574;
+        font-size: 0.72rem;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+      }
+      .boot-status { margin: 0.5rem 0 0; color: #b0a496; }
+    </style>
   </head>
   <body>
+    <div id="boot" role="status" aria-live="polite" aria-label="Opening the room">
+      <div class="boot-glow" aria-hidden="true"></div>
+      <div class="boot-inner">
+        <div class="boot-window" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <p class="boot-kicker">Second monitor</p>
+        <h1 class="boot-title">Atmo</h1>
+        <p class="boot-status" id="boot-status">Opening the room</p>
+        <div class="boot-track" aria-hidden="true"><i id="boot-fill"></i></div>
+      </div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

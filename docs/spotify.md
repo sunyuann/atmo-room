@@ -47,7 +47,7 @@ sequenceDiagram
 ```
 
 - There is no client secret, so there's nothing secret in the code or the deployment.
-- Tokens are stored in your browser only (`atmo.spotify.token.v1`) and refreshed automatically.
+- Tokens are stored in your browser only (`atmo.spotify.token.v1`) and refreshed automatically. Each website keeps its own copy, so connecting on the hosted demo does not connect a local copy, and another visitor to the same URL does not see your account.
 - **Settings → Music → Disconnect** deletes them.
 
 ## Permissions requested

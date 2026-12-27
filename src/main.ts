@@ -23,6 +23,8 @@ if (!root) throw new Error('#app missing')
 
 const ui = mountShell(root)
 const scene = new AtmoScene(ui.canvas)
+const boot = bindBoot(scene)
+scene.start()
 const activity = new ActivityTracker()
 const spotify = new SpotifyLink()
 
@@ -83,7 +85,9 @@ document.querySelector('#show-welcome')!.addEventListener('click', () => {
   welcome.open()
 })
 
-window.setTimeout(() => welcome.firstRun && !panelOpen && welcome.open(), 1600)
+boot.whenReady(() => {
+  window.setTimeout(() => welcome.firstRun && !panelOpen && welcome.open(), 1600)
+})
 
 document.querySelector('#motion')!.addEventListener('input', (e) => {
   settings.motion = Number((e.target as HTMLInputElement).value)
@@ -232,7 +236,10 @@ spotify.onChange = () => {
   musicDirty = true
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') spotify.nudge()
+  if (document.visibilityState === 'visible') {
+    spotify.nudge()
+    refreshWeatherIfStale()
+  }
 })
 void spotify.init().then(syncSpotifyUi)
 
@@ -590,7 +597,6 @@ window.addEventListener('keydown', (e) => {
 })
 
 let last = performance.now()
-let weatherAge = 0
 let lastHudMinute = -1
 let lastWeatherStamp = 0
 let lastSheet = false
@@ -667,7 +673,6 @@ function applyDevQuery() {
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000)
   last = now
-  weatherAge += dt
 
   const act = activity.update()
   const date = new Date()
@@ -723,10 +728,7 @@ function frame(now: number) {
     updateHud()
   }
 
-  if (weatherAge > 15 * 60) {
-    weatherAge = 0
-    void refreshWeather()
-  }
+  refreshWeatherIfStale()
 
   requestAnimationFrame(frame)
 }
@@ -742,8 +744,25 @@ startAmbientCare({
   },
 })
 
+/** Open-Meteo updates current conditions every 15 minutes. */
+const WEATHER_MS = 15 * 60 * 1000
+const WEATHER_RETRY_MS = 2 * 60 * 1000
+let weatherDueAt = 0
+let weatherBusy = false
+let weatherAgain = false
+
+function refreshWeatherIfStale() {
+  if (!weatherBusy && Date.now() >= weatherDueAt) void refreshWeather()
+}
+
 async function refreshWeather(manual = false) {
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('wx')) return // pinned for screenshots
+  if (weatherBusy) {
+    weatherAgain = true
+    return
+  }
+  weatherBusy = true
+  weatherDueAt = Date.now() + WEATHER_MS
   try {
     const loc = await resolveLocation(settings.locationMode, {
       latitude: settings.latitude,
@@ -751,17 +770,62 @@ async function refreshWeather(manual = false) {
     })
     place = { latitude: loc.latitude, longitude: loc.longitude }
     weather = await fetchWeather(loc)
-    weatherAge = 0
+    weatherDueAt = Date.now() + WEATHER_MS
     if (manual) showToast(`Weather updated · ${weather.label}`)
   } catch {
     const wasLive = weather.source === 'live'
     if (!wasLive) weather = sampleWeather()
-    // Try again in a couple of minutes rather than waiting out the full refresh interval.
-    weatherAge = 13 * 60
+    weatherDueAt = Date.now() + WEATHER_RETRY_MS
     if (manual || wasLive) showToast('Using sample sky — weather unreachable', true)
+  } finally {
+    weatherBusy = false
   }
   lastWeatherStamp = 0
   updateHud()
+  if (weatherAgain) {
+    weatherAgain = false
+    void refreshWeather()
+  }
+}
+
+function bindBoot(target: AtmoScene) {
+  const el = document.querySelector<HTMLElement>('#boot')
+  const status = document.querySelector<HTMLElement>('#boot-status')
+  const fill = document.querySelector<HTMLElement>('#boot-fill')
+  const readyFns: Array<() => void> = []
+  let settled = false
+
+  const setProgress = (ratio: number) => {
+    if (fill) fill.style.transform = `scaleX(${Math.max(0.08, Math.min(1, ratio))})`
+  }
+  const finish = () => {
+    if (settled) return
+    settled = true
+    setProgress(1)
+    if (status) status.textContent = 'The room is ready'
+    window.setTimeout(() => {
+      el?.setAttribute('data-done', '')
+      window.setTimeout(() => el?.remove(), 950)
+      for (const fn of readyFns) fn()
+    }, 280)
+  }
+
+  target.onProgress = (ratio) => {
+    setProgress(ratio)
+    if (status && ratio < 1) status.textContent = 'Bringing the room in'
+  }
+  target.onReady = finish
+  target.onFail = () => {
+    el?.setAttribute('data-fail', '')
+    if (status) status.textContent = 'The room could not load — refresh to try again'
+  }
+
+  return {
+    whenReady(fn: () => void) {
+      if (settled) fn()
+      else readyFns.push(fn)
+    },
+  }
 }
 
 let skyKey = ''
